@@ -1,6 +1,6 @@
 from pyspark.sql import SparkSession
 from pyspark.sql import functions as F
-from pyspark.sql.functions import col, desc, max, sum, lag
+from pyspark.sql.functions import col, desc, max, sum, lag, concat, lit
 from pyspark.sql.window import Window
 from pyspark import SparkFiles
 
@@ -26,11 +26,16 @@ df_march.select('iso_code', 'location', 'percent_cases').sort(F.col('percent_cas
 # Top 10 стран с максимальным зафиксированным кол-вом новых случаев за последнюю
 # неделю марта 2021 в отсортированном порядке по убыванию
 # (в выходящем датасете необходимы колонки: число, страна, кол-во новых случаев)
+
 df_last_week = df.select('date', 'location', 'new_cases').filter((col('date') >= '2021-03-25') & (col('date') <= '2021-03-31'))
 
+df_task_2 = df_last_week.groupBy('location').agg(sum('new_cases').alias('new_cases_count')).sort(F.col('new_cases_count').desc()).limit(10)
 
-df_task_2 = df_last_week.groupBy('location').agg(sum('new_cases').alias('new_cases_count')).sort(F.col('new_cases_count').desc()).limit(10).show()
+df_task_2 = df_task_2.withColumn('число', lit('2021-03-25 - 2021-03-31')) \
+    .select(col('число'), col('location').alias('страна'),
+        col('new_cases_count').alias('кол-во новых случаев сегодня'))
 
+df_task_2.show()
 # ==================================================================
 
 # Посчитайте изменение случаев относительно предыдущего дня в России за последнюю неделю
@@ -44,7 +49,12 @@ df_rus = df_last_march_week.select('location', 'date', 'new_cases').where(F.col(
 
 window_spec_lag = Window.partitionBy('location').orderBy('date')
 
-df_task3 = df_rus.withColumn('new_cases_yesterday', lag('new_cases', 1).over(window_spec_lag)) \
+df_task_3 = df_rus.withColumn('new_cases_yesterday', lag('new_cases', 1).over(window_spec_lag)) \
     .withColumn('delta', col('new_cases') - col('new_cases_yesterday'))
 
-df_task3.show()
+df_task_3 = df_task_3.select(col('date').alias('число'),
+        col('new_cases_yesterday').alias('кол-во новых случаев вчера'),
+        col('new_cases').alias('кол-во новых случаев сегодня'),
+        col('delta').alias('дельта'))
+
+df_task_3.show()
